@@ -78,3 +78,29 @@ def test_read_from_file(filename, ref_cells, ref_num_cells, ref_num_pnt):
     assert ref_cells == mesh.cells[0].type
     assert len(mesh.cells[0].data) == ref_num_cells
     assert len(mesh.points) == ref_num_pnt
+
+
+def test_read_string_data_array(tmp_path):
+    # VTU files from other tools can contain String data arrays (#1370);
+    # reading them must not fail the whole file.
+    vtu = """<VTKFile type="UnstructuredGrid" version="0.1">
+<UnstructuredGrid>
+<Piece NumberOfPoints="2" NumberOfCells="1">
+<Points><DataArray type="Float64" NumberOfComponents="3" format="ascii">0 0 0 1 0 0</DataArray></Points>
+<Cells>
+<DataArray type="Int32" Name="connectivity" format="ascii">0 1</DataArray>
+<DataArray type="Int32" Name="offsets" format="ascii">2</DataArray>
+<DataArray type="UInt8" Name="types" format="ascii">3</DataArray>
+</Cells>
+<PointData>
+<DataArray type="String" Name="label" format="ascii">foo bar</DataArray>
+</PointData>
+</Piece>
+</UnstructuredGrid>
+</VTKFile>
+"""
+    filename = tmp_path / "string.vtu"
+    filename.write_text(vtu)
+    mesh = meshio.read(filename)
+    assert len(mesh.points) == 2
+    assert list(mesh.point_data["label"]) == ["foo", "bar"]

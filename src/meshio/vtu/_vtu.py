@@ -347,7 +347,9 @@ class VtuReader:
             elif c.tag == "FieldData":
                 # TODO test field data
                 for data_array in c:
-                    field_data[data_array.attrib["Name"]] = self.read_data(data_array)
+                    data = self.read_data(data_array)
+                    if data is not None:
+                        field_data[data_array.attrib["Name"]] = data
             else:
                 raise ReadError(f"Unknown grid subtag '{c.tag}'.")
 
@@ -402,9 +404,12 @@ class VtuReader:
                         if c.tag != "DataArray":
                             raise ReadError()
                         try:
-                            piece_point_data[c.attrib["Name"]] = self.read_data(c)
+                            data = self.read_data(c)
                         except CorruptionError as e:
                             warn(e.args[0] + " Skipping.")
+                        else:
+                            if data is not None:
+                                piece_point_data[c.attrib["Name"]] = data
 
                     point_data.append(piece_point_data)
 
@@ -412,7 +417,9 @@ class VtuReader:
                     for c in child:
                         if c.tag != "DataArray":
                             raise ReadError()
-                        piece_cell_data_raw[c.attrib["Name"]] = self.read_data(c)
+                        data = self.read_data(c)
+                        if data is not None:
+                            piece_cell_data_raw[c.attrib["Name"]] = data
 
                     cell_data_raw.append(piece_cell_data_raw)
                 else:
@@ -528,6 +535,13 @@ class VtuReader:
         fmt = c.attrib["format"] if "format" in c.attrib else "ascii"
 
         data_type = c.attrib["type"]
+        if data_type == "String":
+            # String arrays have no numpy dtype; read ascii tokens and skip
+            # the other formats instead of failing the whole file (#1370).
+            if fmt == "ascii":
+                return np.asarray((c.text or "").split(), dtype=str)
+            warn(f"Skipping String data array '{c.attrib['Name']}'.")
+            return None
         try:
             dtype = vtu_to_numpy_type[data_type]
         except KeyError:
