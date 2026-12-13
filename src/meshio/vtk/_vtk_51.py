@@ -249,7 +249,7 @@ def _check_mesh(info):
             for i in range(3)
         ]
         info.points = _generate_points(axis)
-        info.connectivity, info.types = _generate_cells(dim=info.dataset["DIMENSIONS"])
+        _set_generated_cells(info)
     elif info.dataset["type"] == "RECTILINEAR_GRID":
         axis = [
             info.dataset["X_COORDINATES"],
@@ -257,9 +257,21 @@ def _check_mesh(info):
             info.dataset["Z_COORDINATES"],
         ]
         info.points = _generate_points(axis)
-        info.connectivity, info.types = _generate_cells(dim=info.dataset["DIMENSIONS"])
+        _set_generated_cells(info)
     elif info.dataset["type"] == "STRUCTURED_GRID":
-        info.connectivity, info.types = _generate_cells(dim=info.dataset["DIMENSIONS"])
+        _set_generated_cells(info)
+
+
+def _set_generated_cells(info):
+    # _generate_cells returns the legacy layout: each cell prefixed by its
+    # node count. vtk_cells_from_data wants plain connectivity plus the
+    # cumulative end offset of each cell (#1205).
+    connectivity, types = _generate_cells(dim=info.dataset["DIMENSIONS"])
+    conn = connectivity.reshape(len(types), -1)
+    num_nodes = conn.shape[1] - 1
+    info.connectivity = conn[:, 1:].reshape(-1)
+    info.offsets = np.arange(num_nodes, num_nodes * (len(types) + 1), num_nodes)
+    info.types = types
 
 
 def _generate_cells(dim):

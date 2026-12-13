@@ -104,6 +104,41 @@ def test_structured(filename, ref_cells, ref_num_cells, ref_num_pnt):
     assert len(mesh.points) == ref_num_pnt
 
 
+def test_structured_points_vtk51(tmp_path):
+    # #1205: a 5.1 STRUCTURED_POINTS file has no CELLS section; its cells
+    # are implicit in DIMENSIONS.
+    filename = tmp_path / "structured_points.vtk"
+    filename.write_text(
+        "# vtk DataFile Version 5.1\n"
+        "vtk output\n"
+        "ASCII\n"
+        "DATASET STRUCTURED_POINTS\n"
+        "DIMENSIONS 3 3 3\n"
+        "SPACING 1 1 1\n"
+        "ORIGIN 0 0 0\n"
+        "CELL_DATA 8\n"
+        "SCALARS cellvalue float\n"
+        "LOOKUP_TABLE default\n"
+        "1 2 3 4 5 6 7 8\n"
+    )
+    mesh = meshio.read(filename)
+    assert len(mesh.points) == 27
+    assert len(mesh.cells) == 1
+    assert mesh.cells[0].type == "hexahedron"
+    assert len(mesh.cells[0].data) == 8
+    assert mesh.cells[0].data[0].tolist() == [0, 1, 4, 3, 9, 10, 13, 12]
+    assert mesh.cell_data["cellvalue"][0].flatten().tolist() == [
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.0,
+    ]
+
+
 def test_pathlike():
     this_dir = pathlib.Path(__file__).resolve().parent
     meshio.read(this_dir / "meshes" / "vtk" / "rbc_001.vtk")
