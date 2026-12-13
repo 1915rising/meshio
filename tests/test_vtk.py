@@ -104,6 +104,29 @@ def test_structured(filename, ref_cells, ref_num_cells, ref_num_pnt):
     assert len(mesh.points) == ref_num_pnt
 
 
+def test_field_data_integer_dtype_names(tmp_path):
+    # https://github.com/nschloe/meshio/issues/1410
+    # Integer field data was written with vtktype* names, which VTK's own
+    # reader rejects; the legacy names must be used and read back losslessly.
+    mesh = meshio.Mesh(
+        helpers.tri_mesh.points,
+        helpers.tri_mesh.cells,
+        point_data={"ip": np.array([1, 2, 3, 4], dtype=np.int32)},
+        cell_data={"ic": [np.array([5, 6], dtype=np.int64)]},
+    )
+    filename = tmp_path / "out.vtk"
+    meshio.write(filename, mesh, binary=False)
+    text = filename.read_text()
+    assert "ip 1 4 int" in text
+    assert "ic 1 2 long" in text
+
+    mesh2 = meshio.read(filename)
+    assert mesh2.point_data["ip"].dtype == np.int32
+    assert np.all(mesh2.point_data["ip"] == mesh.point_data["ip"])
+    assert mesh2.cell_data["ic"][0].dtype == np.int64
+    assert np.all(mesh2.cell_data["ic"][0] == mesh.cell_data["ic"][0])
+
+
 def test_pathlike():
     this_dir = pathlib.Path(__file__).resolve().parent
     meshio.read(this_dir / "meshes" / "vtk" / "rbc_001.vtk")

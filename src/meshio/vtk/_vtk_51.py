@@ -14,11 +14,19 @@ from .._vtk_common import (
     vtk_cells_from_data,
 )
 
-# VTK 5.1 data types
+# VTK 5.1 data types; the legacy names are understood by all VTK readers
+# and are the names the 4.2 reader/writer uses
 vtk_to_numpy_dtype_name = {
     "float": "float32",
     "double": "float64",
-    "int": "int",
+    "char": "int8",
+    "unsigned_char": "uint8",
+    "short": "int16",
+    "unsigned_short": "uint16",
+    "int": "int32",
+    "unsigned_int": "uint32",
+    "long": "int64",
+    "unsigned_long": "uint64",
     "vtktypeint8": "int8",
     "vtktypeint16": "int16",
     "vtktypeint32": "int32",
@@ -644,7 +652,20 @@ def _write_field_data(f, data, binary):
         if " " in name:
             raise WriteError(f"VTK doesn't support spaces in field names ('{name}').")
 
+        # Field data with a vtktype* name is rejected by VTK's own reader
+        # ("Unsupported data type: vtktypeint32", #1410), so use the legacy
+        # type names here, as the 4.2 writer does.
         vtk_dtype = numpy_to_vtk_dtype[values.dtype.name]
+        vtk_dtype = {
+            "vtktypeint8": "char",
+            "vtktypeuint8": "unsigned_char",
+            "vtktypeint16": "short",
+            "vtktypeuint16": "unsigned_short",
+            "vtktypeint32": "int",
+            "vtktypeuint32": "unsigned_int",
+            "vtktypeint64": "long",
+            "vtktypeuint64": "unsigned_long",
+        }.get(vtk_dtype, vtk_dtype)
         f.write(f"{name} {num_components} {num_tuples} {vtk_dtype}\n".encode())
         if binary:
             values.astype(values.dtype.newbyteorder(">")).tofile(f, sep="")
