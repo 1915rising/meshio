@@ -82,8 +82,9 @@ class MeshioReader(VTKPythonAlgorithmBase):
         cell_types = np.array([], dtype=np.ubyte)
         cell_offsets = np.array([], dtype=int)
         cell_conn = np.array([], dtype=int)
-        for meshio_type, data in cells:
-            vtk_type = meshio_to_vtk_type[meshio_type]
+        for cell_block in cells:
+            vtk_type = meshio_to_vtk_type[cell_block.type]
+            data = cell_block.data
             ncells, npoints = data.shape
             cell_types = np.hstack(
                 [cell_types, np.full(ncells, vtk_type, dtype=np.ubyte)]
