@@ -56,6 +56,8 @@ def read_buffer(f, is_ascii, data_size):
             _read_physical_names(f, field_data)
         elif environ == "Nodes":
             points, point_tags = _read_nodes(f, is_ascii)
+        elif environ == "ParametricNodes":
+            points, point_tags = _read_parametric_nodes(f, is_ascii)
         elif environ == "Elements":
             has_additional_tag_data, cell_tags = _read_cells(
                 f, cells, point_tags, is_ascii
@@ -116,6 +118,29 @@ def _read_nodes(f, is_ascii):
         point_tags = data["index"]
 
     _fast_forward_to_end_block(f, "Nodes")
+    return points, point_tags
+
+
+def _read_parametric_nodes(f, is_ascii):
+    # Gmsh can write a $ParametricNodes section instead of $Nodes; it holds
+    # the same data plus, for every node, the dimension and tag of the model
+    # entity the node lies on and the node's parameters on that entity:
+    #   node-number x y z entity-dimension entity-tag [u [v]]
+    # (u for curves, u and v for surfaces, nothing for points and volumes).
+    # The parametric information is discarded here.
+    if not is_ascii:
+        raise ReadError("Binary parametric nodes are not implemented.")
+    # The first line is the number of nodes
+    line = f.readline().decode()
+    num_nodes = int(line)
+    points = np.empty((num_nodes, 3))
+    point_tags = np.empty(num_nodes)
+    for k in range(num_nodes):
+        split = f.readline().decode().split()
+        point_tags[k] = split[0]
+        points[k] = [float(item) for item in split[1:4]]
+
+    _fast_forward_to_end_block(f, "ParametricNodes")
     return points, point_tags
 
 

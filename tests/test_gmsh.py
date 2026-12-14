@@ -113,6 +113,39 @@ def test_gmsh41(mesh, binary, tmp_path):
     helpers.write_read(tmp_path, writer, meshio.gmsh.read, mesh, 1.0e-15)
 
 
+def test_gmsh22_parametric_nodes(tmp_path):
+    # $ParametricNodes holds, after the coordinates, the dimension and tag
+    # of the model entity plus the parameters on it (none for points, u for
+    # curves, u and v for surfaces). The reader discards the extra data.
+    filepath = tmp_path / "parametric.msh"
+    filepath.write_text(
+        """$MeshFormat
+2.2 0 8
+$EndMeshFormat
+$ParametricNodes
+4
+1 0.0 0.0 0.0 0 1
+2 1.0 0.0 0.0 1 1 1.0
+3 1.0 1.0 0.0 2 1 1.0 1.0
+4 0.0 1.0 0.0 1 4 0.0
+$EndParametricNodes
+$Elements
+2
+1 2 2 0 1 1 2 3
+2 2 2 0 1 1 3 4
+$EndElements
+"""
+    )
+    mesh = meshio.read(filepath)
+    assert np.allclose(
+        mesh.points,
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]],
+    )
+    assert len(mesh.cells) == 1
+    assert mesh.cells[0].type == "triangle"
+    assert np.allclose(mesh.cells[0].data, [[0, 1, 2], [0, 2, 3]])
+
+
 def test_generic_io(tmp_path):
     helpers.generic_io(tmp_path / "test.msh")
     # With additional, insignificant suffix:
