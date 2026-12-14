@@ -25,6 +25,21 @@ def test_obj(mesh, tmp_path):
     helpers.write_read(tmp_path, meshio.obj.write, meshio.obj.read, mesh, 1.0e-12)
 
 
+def test_obj_2d_points(tmp_path):
+    # 2D points are padded with a 0 third component, like in the other
+    # writers that require 3D points (e.g. VTK).
+    mesh = meshio.Mesh(
+        np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]),
+        [("triangle", np.array([[0, 1, 2], [1, 3, 2]]))],
+    )
+    filepath = tmp_path / "mesh.obj"
+    meshio.obj.write(filepath, mesh)
+    out = meshio.obj.read(filepath)
+    assert out.points.shape == (4, 3)
+    assert np.allclose(out.points[:, :2], mesh.points)
+    assert np.allclose(out.points[:, 2], 0.0)
+
+
 @pytest.mark.skip("Fails point data consistency check.")
 @pytest.mark.parametrize(
     "filename, ref_sum, ref_num_cells", [("elephav.obj", 3.678372172450000e05, 1148)]

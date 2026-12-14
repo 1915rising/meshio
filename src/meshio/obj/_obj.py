@@ -8,6 +8,7 @@ import datetime
 import numpy as np
 
 from ..__about__ import __version__
+from .._common import warn
 from .._exceptions import WriteError
 from .._files import open_file
 from .._helpers import register_format
@@ -106,13 +107,20 @@ def write(filename, mesh):
                 "Wavefront .obj files can only contain triangle or quad cells."
             )
 
+    points = mesh.points
+    if points.shape[1] == 2:
+        warn(
+            "OBJ requires 3D points, but 2D points given. Appending 0 third component."
+        )
+        points = np.column_stack([points, np.zeros_like(points[:, 0])])
+
     with open_file(filename, "w") as f:
         f.write(
             "# Created by meshio v{}, {}\n".format(
                 __version__, datetime.datetime.now().isoformat()
             )
         )
-        for p in mesh.points:
+        for p in points:
             f.write(f"v {p[0]} {p[1]} {p[2]}\n")
 
         if "obj:vn" in mesh.point_data:

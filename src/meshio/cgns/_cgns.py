@@ -6,6 +6,7 @@ TODO link to specification?
 
 import numpy as np
 
+from .._common import warn
 from .._exceptions import ReadError
 from .._helpers import register_format
 from .._mesh import Mesh
@@ -52,25 +53,32 @@ def write(filename, mesh, compression="gzip", compression_opts=4):
     zone1 = base.create_group("Zone1")
     coords = zone1.create_group("GridCoordinates")
 
+    points = mesh.points
+    if points.shape[1] == 2:
+        warn(
+            "CGNS requires 3D points, but 2D points given. Appending 0 third component."
+        )
+        points = np.column_stack([points, np.zeros_like(points[:, 0])])
+
     # write points
     coord_x = coords.create_group("CoordinateX")
     coord_x.create_dataset(
         " data",
-        data=mesh.points[:, 0],
+        data=points[:, 0],
         compression=compression,
         compression_opts=compression_opts,
     )
     coord_y = coords.create_group("CoordinateY")
     coord_y.create_dataset(
         " data",
-        data=mesh.points[:, 1],
+        data=points[:, 1],
         compression=compression,
         compression_opts=compression_opts,
     )
     coord_z = coords.create_group("CoordinateZ")
     coord_z.create_dataset(
         " data",
-        data=mesh.points[:, 2],
+        data=points[:, 2],
         compression=compression,
         compression_opts=compression_opts,
     )
