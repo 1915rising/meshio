@@ -91,6 +91,27 @@ def test_time_series():
                 assert np.all(np.abs(value - point_data[k][key]) < 1.0e-12)
 
 
+def test_time_series_same_time_write_data(tmp_path, monkeypatch):
+    # #1458: fields written in separate write_data calls at the same time
+    # should land in a single step
+    monkeypatch.chdir(tmp_path)
+    filename = tmp_path / "out.xdmf"
+    n = helpers.tri_mesh_2d.points.shape[0]
+    with meshio.xdmf.TimeSeriesWriter(filename) as writer:
+        writer.write_points_cells(helpers.tri_mesh_2d.points, helpers.tri_mesh_2d.cells)
+        for t in [0.0, 1.0]:
+            writer.write_data(t, point_data={"a": np.full(n, t)})
+            writer.write_data(t, point_data={"b": np.full(n, t + 1)})
+
+    with meshio.xdmf.TimeSeriesReader(filename) as reader:
+        reader.read_points_cells()
+        assert reader.num_steps == 2
+        for k, t in enumerate([0.0, 1.0]):
+            tt, pd, cd = reader.read_data(k)
+            assert tt == t
+            assert sorted(pd.keys()) == ["a", "b"]
+
+
 # def test_information_xdmf():
 #     mesh_out = meshio.Mesh(
 #         np.array(

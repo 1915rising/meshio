@@ -257,6 +257,8 @@ class TimeSeriesWriter:
 
         self.has_mesh = False
         self.mesh_name = "mesh"
+        self._last_time = None
+        self._last_grid = None
 
     def __enter__(self):
         if self.data_format == "HDF":
@@ -300,12 +302,21 @@ class TimeSeriesWriter:
         #     <DataItem Dimensions="8457 1" Format="HDF">maxwell.h5:/VisualisationVector/1</DataItem>
         #   </Attribute>
         # </Grid>
-        grid = ET.SubElement(self.collection, "Grid")
         if not self.has_mesh:
             raise WriteError()
-        ptr = f'xpointer(//Grid[@Name="{self.mesh_name}"]/*[self::Topology or self::Geometry])'
-        ET.SubElement(grid, "{http://www.w3.org/2003/XInclude}include", xpointer=ptr)
-        ET.SubElement(grid, "Time", Value=str(t))
+        # Consecutive calls with the same time belong to one step (#1458);
+        # add their data to the previous grid instead of starting a new one.
+        if self._last_grid is not None and self._last_time == str(t):
+            grid = self._last_grid
+        else:
+            grid = ET.SubElement(self.collection, "Grid")
+            ptr = f'xpointer(//Grid[@Name="{self.mesh_name}"]/*[self::Topology or self::Geometry])'
+            ET.SubElement(
+                grid, "{http://www.w3.org/2003/XInclude}include", xpointer=ptr
+            )
+            ET.SubElement(grid, "Time", Value=str(t))
+            self._last_grid = grid
+            self._last_time = str(t)
 
         if point_data:
             self.point_data(point_data, grid)
