@@ -9,6 +9,7 @@ import numpy as np
 
 from .._common import cell_data_from_raw, num_nodes_per_cell, raw_from_cell_data, warn
 from .._exceptions import ReadError
+from .._files import open_file
 from .._mesh import CellBlock, Mesh
 from .common import (
     _fast_forward_over_blank_lines,
@@ -291,12 +292,12 @@ def write(filename, mesh, float_fmt=".16e", binary=True):
                 np.zeros(len(cell_block), dtype=c_int) for cell_block in mesh.cells
             ]
 
-    with open(filename, "wb") as fh:
+    with open_file(filename, "wb") as fh:
         mode_idx = 1 if binary else 0
         size_of_double = 8
         fh.write(f"$MeshFormat\n2.2 {mode_idx} {size_of_double}\n".encode())
         if binary:
-            np.array([1], dtype=c_int).tofile(fh)
+            fh.write(np.array([1], dtype=c_int).tobytes())
             fh.write(b"\n")
         fh.write(b"$EndMeshFormat\n")
 
@@ -327,7 +328,7 @@ def _write_nodes(fh, points, float_fmt, binary):
         tmp = np.empty(len(points), dtype=dtype)
         tmp["index"] = 1 + np.arange(len(points))
         tmp["x"] = points
-        tmp.tofile(fh)
+        fh.write(tmp.tobytes())
         fh.write(b"\n")
     else:
         fmt = "{} " + " ".join(3 * ["{:" + float_fmt + "}"]) + "\n"
@@ -361,14 +362,14 @@ def _write_elements(fh, cells: list[CellBlock], tag_data, binary: bool):
         if binary:
             # header
             header = [_meshio_to_gmsh_type[cell_type], node_idcs.shape[0], fcd.shape[1]]
-            np.array(header, dtype=c_int).tofile(fh)
+            fh.write(np.array(header, dtype=c_int).tobytes())
             # actual data
             a = np.arange(len(node_idcs), dtype=c_int)[:, np.newaxis]
             a += 1 + consecutive_index
             array = np.hstack([a, fcd, node_idcs + 1])
             if array.dtype != c_int:
                 array = array.astype(c_int)
-            array.tofile(fh)
+            fh.write(array.tobytes())
         else:
             form = (
                 "{} "

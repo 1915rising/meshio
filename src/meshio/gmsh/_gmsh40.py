@@ -11,6 +11,7 @@ import numpy as np
 
 from .._common import cell_data_from_raw, num_nodes_per_cell, raw_from_cell_data
 from .._exceptions import ReadError
+from .._files import open_file
 from .._mesh import CellBlock, Mesh
 from .common import (
     _fast_forward_to_end_block,
@@ -240,12 +241,12 @@ def write(filename, mesh: Mesh, float_fmt: str = ".16e", binary: bool = True) ->
     """Writes msh files, cf.
     <http://gmsh.info//doc/texinfo/gmsh.html#MSH-ASCII-file-format>.
     """
-    with open(filename, "wb") as fh:
+    with open_file(filename, "wb") as fh:
         mode_idx = 1 if binary else 0
         size_of_double = 8
         fh.write(f"$MeshFormat\n4.0 {mode_idx} {size_of_double}\n".encode())
         if binary:
-            np.array([1], dtype=c_int).tofile(fh)
+            fh.write(np.array([1], dtype=c_int).tobytes())
             fh.write(b"\n")
         fh.write(b"$EndMeshFormat\n")
 
@@ -278,14 +279,14 @@ def _write_nodes(fh, points: np.ndarray, float_fmt: str, binary: bool) -> None:
         # numEntityBlocks(unsigned long) numNodes(unsigned long)
         # tagEntity(int) dimEntity(int) typeNode(int) numNodes(unsigned long)
         # tag(int) x(double) y(double) z(double)
-        np.array([1, points.shape[0]], dtype=c_ulong).tofile(fh)
-        np.array([1, dim_entity, type_node], dtype=c_int).tofile(fh)
-        np.array([points.shape[0]], dtype=c_ulong).tofile(fh)
+        fh.write(np.array([1, points.shape[0]], dtype=c_ulong).tobytes())
+        fh.write(np.array([1, dim_entity, type_node], dtype=c_int).tobytes())
+        fh.write(np.array([points.shape[0]], dtype=c_ulong).tobytes())
         dtype = [("index", c_int), ("x", c_double, (3,))]
         tmp = np.empty(len(points), dtype=dtype)
         tmp["index"] = 1 + np.arange(len(points))
         tmp["x"] = points
-        tmp.tofile(fh)
+        fh.write(tmp.tobytes())
         fh.write(b"\n")
     else:
         # write all points as one big block
@@ -310,18 +311,20 @@ def _write_elements(fh, cell_blocks: list[CellBlock], binary: bool):
 
     if binary:
         total_num_cells = sum(len(cell_block) for cell_block in cell_blocks)
-        np.array([len(cell_blocks), total_num_cells], dtype=c_ulong).tofile(fh)
+        fh.write(np.array([len(cell_blocks), total_num_cells], dtype=c_ulong).tobytes())
 
         consecutive_index = 0
         for cell_block in cell_blocks:
             node_idcs = _meshio_to_gmsh_order(cell_block.type, cell_block.data)
 
             # tagEntity(int) dimEntity(int) typeEle(int) numElements(unsigned long)
-            np.array(
-                [1, cell_block.dim, _meshio_to_gmsh_type[cell_block.type]],
-                dtype=c_int,
-            ).tofile(fh)
-            np.array([node_idcs.shape[0]], dtype=c_ulong).tofile(fh)
+            fh.write(
+                np.array(
+                    [1, cell_block.dim, _meshio_to_gmsh_type[cell_block.type]],
+                    dtype=c_int,
+                ).tobytes()
+            )
+            fh.write(np.array([node_idcs.shape[0]], dtype=c_ulong).tobytes())
 
             if node_idcs.dtype != c_int:
                 # Binary Gmsh needs c_int (typically np.int32) integers Converting.
@@ -338,7 +341,7 @@ def _write_elements(fh, cell_blocks: list[CellBlock], binary: bool):
                     node_idcs + 1,
                 ]
             )
-            data.tofile(fh)
+            fh.write(data.tobytes())
             consecutive_index += len(node_idcs)
 
         fh.write(b"\n")
@@ -376,7 +379,7 @@ def _write_periodic(fh, periodic, float_fmt, binary):
     def tofile(fh, value, dtype, **kwargs):
         ary = np.array(value, dtype=dtype)
         if binary:
-            ary.tofile(fh)
+            fh.write(ary.tobytes())
         else:
             ary = np.atleast_2d(ary)
             fmt = float_fmt if dtype == c_double else "d"

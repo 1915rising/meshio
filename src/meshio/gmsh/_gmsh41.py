@@ -9,6 +9,7 @@ import numpy as np
 
 from .._common import cell_data_from_raw, num_nodes_per_cell, raw_from_cell_data, warn
 from .._exceptions import ReadError, WriteError
+from .._files import open_file
 from .._mesh import CellBlock, Mesh
 from .common import (
     _fast_forward_over_blank_lines,
@@ -313,13 +314,13 @@ def write(filename, mesh, float_fmt=".16e", binary=True):
         else:
             cell_data[key] = d
 
-    with open(filename, "wb") as fh:
+    with open_file(filename, "wb") as fh:
         file_type = 1 if binary else 0
         data_size = c_size_t.itemsize
         fh.write(b"$MeshFormat\n")
         fh.write(f"4.1 {file_type} {data_size}\n".encode())
         if binary:
-            np.array([1], dtype=c_int).tofile(fh)
+            fh.write(np.array([1], dtype=c_int).tobytes())
             fh.write(b"\n")
         fh.write(b"$EndMeshFormat\n")
 
@@ -407,7 +408,7 @@ def _write_entities(fh, cells, tag_data, cell_sets, point_data, binary):
         raise ValueError("Encountered entity with dimension > 3")
 
     if binary:
-        num_occ.astype(c_size_t).tofile(fh)
+        fh.write(num_occ.astype(c_size_t).tobytes())
     else:
         fh.write(f"{num_occ[0]} {num_occ[1]} {num_occ[2]} {num_occ[3]}\n".encode())
 
@@ -443,7 +444,7 @@ def _write_entities(fh, cells, tag_data, cell_sets, point_data, binary):
 
         # Entity tag
         if binary:
-            np.array([tag], dtype=c_int).tofile(fh)
+            fh.write(np.array([tag], dtype=c_int).tobytes())
         else:
             fh.write(f"{tag} ".encode())
 
@@ -455,13 +456,13 @@ def _write_entities(fh, cells, tag_data, cell_sets, point_data, binary):
         if dim == 0:
             # Bounding box is a point
             if binary:
-                np.zeros(3, dtype=c_double).tofile(fh)
+                fh.write(np.zeros(3, dtype=c_double).tobytes())
             else:
                 fh.write(b"0 0 0 ")
         else:
             # Bounding box has six coordinates
             if binary:
-                np.zeros(6, dtype=c_double).tofile(fh)
+                fh.write(np.zeros(6, dtype=c_double).tobytes())
             else:
                 fh.write(b"0 0 0 0 0 0 ")
 
@@ -472,14 +473,14 @@ def _write_entities(fh, cells, tag_data, cell_sets, point_data, binary):
             # ASSUMPTION: There is a single physical tag for this
             physical_tag = tag_data["gmsh:physical"][matching_cell_block[0]][0]
             if binary:
-                np.array([1], dtype=c_size_t).tofile(fh)
-                np.array([physical_tag], dtype=c_int).tofile(fh)
+                fh.write(np.array([1], dtype=c_size_t).tobytes())
+                fh.write(np.array([physical_tag], dtype=c_int).tobytes())
             else:
                 fh.write(f"1 {physical_tag} ".encode())
         else:
             # The number of physical tags is zero
             if binary:
-                np.array([0], dtype=c_size_t).tofile(fh)
+                fh.write(np.array([0], dtype=c_size_t).tobytes())
             else:
                 fh.write(b"0 ")
 
@@ -492,8 +493,8 @@ def _write_entities(fh, cells, tag_data, cell_sets, point_data, binary):
                 num_bounds = len(bounds)
                 if num_bounds > 0:
                     if binary:
-                        np.array(num_bounds, dtype=c_size_t).tofile(fh)
-                        np.array(bounds, dtype=c_int).tofile(fh)
+                        fh.write(np.array(num_bounds, dtype=c_size_t).tobytes())
+                        fh.write(np.array(bounds, dtype=c_int).tobytes())
                     else:
                         fh.write(f"{num_bounds} ".encode())
                         for bi in bounds:
@@ -502,14 +503,14 @@ def _write_entities(fh, cells, tag_data, cell_sets, point_data, binary):
                 else:
                     # Register that there are no bounding elements
                     if binary:
-                        np.array([0], dtype=c_size_t).tofile(fh)
+                        fh.write(np.array([0], dtype=c_size_t).tobytes())
                     else:
                         fh.write(b"0\n")
 
             else:
                 # Register that there are no bounding elements
                 if binary:
-                    np.array([0], dtype=c_size_t).tofile(fh)
+                    fh.write(np.array([0], dtype=c_size_t).tobytes())
                 else:
                     fh.write(b"0\n")
         else:
@@ -599,7 +600,7 @@ def _write_nodes(fh, points, cells, point_data, float_fmt, binary):
         if points.dtype != c_double:
             warn(f"Binary Gmsh needs c_double points (got {points.dtype}). Converting.")
             points = points.astype(c_double)
-        np.array([num_blocks, n, min_tag, max_tag], dtype=c_size_t).tofile(fh)
+        fh.write(np.array([num_blocks, n, min_tag, max_tag], dtype=c_size_t).tobytes())
     else:
         fh.write(f"{num_blocks} {n} {min_tag} {max_tag}\n".encode())
 
@@ -610,13 +611,13 @@ def _write_nodes(fh, points, cells, point_data, float_fmt, binary):
         num_points_this = node_tags.size
 
         if binary:
-            np.array([dim, tag, is_parametric], dtype=c_int).tofile(fh)
-            np.array([num_points_this], dtype=c_size_t).tofile(fh)
-            (node_tags + 1).astype(c_size_t).tofile(fh)
-            points[node_tags].tofile(fh)
+            fh.write(np.array([dim, tag, is_parametric], dtype=c_int).tobytes())
+            fh.write(np.array([num_points_this], dtype=c_size_t).tobytes())
+            fh.write((node_tags + 1).astype(c_size_t).tobytes())
+            fh.write(points[node_tags].tobytes())
         else:
             fh.write(f"{dim} {tag} {is_parametric} {num_points_this}\n".encode())
-            (node_tags + 1).astype(c_size_t).tofile(fh, "\n", "%d")
+            fh.write("\n".join("%d" % tag for tag in node_tags + 1).encode())
             fh.write(b"\n")
             np.savetxt(fh, points[node_tags], delimiter=" ", fmt="%" + float_fmt)
 
@@ -645,10 +646,12 @@ def _write_elements(fh, cells, tag_data, binary: bool) -> None:
     min_element_tag = 1
     max_element_tag = total_num_cells
     if binary:
-        np.array(
-            [num_blocks, total_num_cells, min_element_tag, max_element_tag],
-            dtype=c_size_t,
-        ).tofile(fh)
+        fh.write(
+            np.array(
+                [num_blocks, total_num_cells, min_element_tag, max_element_tag],
+                dtype=c_size_t,
+            ).tobytes()
+        )
 
         tag0 = 1
         for ci, cell_block in enumerate(cells):
@@ -667,9 +670,9 @@ def _write_elements(fh, cells, tag_data, binary: bool) -> None:
                 entity_tag = 0
 
             cell_type = _meshio_to_gmsh_type[cell_block.type]
-            np.array([cell_block.dim, entity_tag, cell_type], dtype=c_int).tofile(fh)
+            fh.write(np.array([cell_block.dim, entity_tag, cell_type], dtype=c_int).tobytes())
             n = node_idcs.shape[0]
-            np.array([n], dtype=c_size_t).tofile(fh)
+            fh.write(np.array([n], dtype=c_size_t).tobytes())
 
             if node_idcs.dtype != c_size_t:
                 warn(
@@ -678,13 +681,15 @@ def _write_elements(fh, cells, tag_data, binary: bool) -> None:
                 )
                 node_idcs = node_idcs.astype(c_size_t)
 
-            np.column_stack(
-                [
-                    np.arange(tag0, tag0 + n, dtype=c_size_t),
-                    # increment indices by one to conform with gmsh standard
-                    node_idcs + 1,
-                ]
-            ).tofile(fh)
+            fh.write(
+                np.column_stack(
+                    [
+                        np.arange(tag0, tag0 + n, dtype=c_size_t),
+                        # increment indices by one to conform with gmsh standard
+                        node_idcs + 1,
+                    ]
+                ).tobytes()
+            )
             tag0 += n
 
         fh.write(b"\n")
@@ -742,7 +747,7 @@ def _write_periodic(fh, periodic, float_fmt: str, binary: bool) -> None:
     def tofile(fh, value, dtype, **kwargs):
         ary = np.array(value, dtype=dtype)
         if binary:
-            ary.tofile(fh)
+            fh.write(ary.tobytes())
         else:
             ary = np.atleast_2d(ary)
             fmt = float_fmt if dtype == c_double else "d"

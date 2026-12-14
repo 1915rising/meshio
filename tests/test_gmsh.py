@@ -1,4 +1,5 @@
 import copy
+import io
 import pathlib
 from functools import partial
 
@@ -117,6 +118,18 @@ def test_generic_io(tmp_path):
     helpers.generic_io(tmp_path / "test.msh")
     # With additional, insignificant suffix:
     helpers.generic_io(tmp_path / "test.0.msh")
+
+
+@pytest.mark.parametrize("file_format", ["gmsh", "gmsh22"])
+@pytest.mark.parametrize("binary", [False, True])
+def test_write_to_buffer(file_format, binary, tmp_path):
+    # https://github.com/nschloe/meshio/issues/1439
+    mesh = copy.deepcopy(helpers.tri_mesh)
+    path = tmp_path / "test.msh"
+    mesh.write(path, file_format=file_format, binary=binary)
+    buffer = io.BytesIO()
+    mesh.write(buffer, file_format=file_format, binary=binary)
+    assert buffer.getvalue() == path.read_bytes()
 
 
 @pytest.mark.parametrize(

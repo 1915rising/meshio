@@ -270,7 +270,7 @@ def _write_data(fh, tag, name, data, binary):
         tmp = np.empty(len(data), dtype=dtype)
         tmp["index"] = 1 + np.arange(len(data))
         tmp["data"] = data
-        tmp.tofile(fh)
+        fh.write(tmp.tobytes())
         fh.write(b"\n")
     else:
         fmt = " ".join(["{}"] + ["{!r}"] * num_components) + "\n"
