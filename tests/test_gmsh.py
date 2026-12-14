@@ -53,6 +53,35 @@ def test_gmsh22(mesh, binary, tmp_path):
     helpers.write_read(tmp_path, writer, meshio.gmsh.read, mesh, 1.0e-15)
 
 
+def test_gmsh22_parametric_nodes(tmp_path):
+    # #1116: file with $ParametricNodes instead of $Nodes
+    content = """$MeshFormat
+2.2 0 8
+$EndMeshFormat
+$ParametricNodes
+6
+1 0.0 0.0 0.0 0 1
+2 1.0 0.0 0.0 0 2
+3 1.0 1.0 0.0 0 3
+4 0.0 1.0 0.0 0 4
+5 0.5 0.0 0.0 1 1 0.5
+6 0.5 0.5 0.0 2 1 0.5 0.5
+$EndParametricNodes
+$Elements
+2
+1 3 2 0 1 1 2 6 5
+2 3 2 0 1 2 3 4 6
+$EndElements
+"""
+    path = tmp_path / "parametric.msh"
+    path.write_text(content)
+    mesh = meshio.read(path)
+    assert mesh.points.shape == (6, 3)
+    assert np.allclose(mesh.points[5], [0.5, 0.5, 0.0])
+    assert [c.type for c in mesh.cells] == ["quad"]
+    assert mesh.cells[0].data.shape == (2, 4)
+
+
 @pytest.mark.parametrize(
     "mesh",
     [

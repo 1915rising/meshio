@@ -56,6 +56,8 @@ def read_buffer(f, is_ascii, data_size):
             _read_physical_names(f, field_data)
         elif environ == "Nodes":
             points, point_tags = _read_nodes(f, is_ascii)
+        elif environ == "ParametricNodes":
+            points, point_tags = _read_parametric_nodes(f, is_ascii)
         elif environ == "Elements":
             has_additional_tag_data, cell_tags = _read_cells(
                 f, cells, point_tags, is_ascii
@@ -116,6 +118,22 @@ def _read_nodes(f, is_ascii):
         point_tags = data["index"]
 
     _fast_forward_to_end_block(f, "Nodes")
+    return points, point_tags
+
+
+def _read_parametric_nodes(f, is_ascii):
+    if not is_ascii:
+        raise ReadError("ParametricNodes is only supported in ASCII gmsh files.")
+    # Each line is: tag, x, y, z, entity dim, entity tag, then dim parametric
+    # coordinates (#1116). Only the tag and the coordinates are needed here.
+    num_nodes = int(f.readline().decode())
+    point_tags = np.empty(num_nodes, dtype=c_int)
+    points = np.empty((num_nodes, 3))
+    for k in range(num_nodes):
+        data = f.readline().decode().split()
+        point_tags[k] = int(data[0])
+        points[k] = [float(data[1]), float(data[2]), float(data[3])]
+    _fast_forward_to_end_block(f, "ParametricNodes")
     return points, point_tags
 
 
