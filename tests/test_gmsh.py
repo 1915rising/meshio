@@ -179,3 +179,11 @@ def test_reference_file_with_entities(
     assert num_cells == ref_num_cells_in_cell_sets
 
     helpers.write_read(tmp_path, writer, meshio.gmsh.read, mesh, 1.0e-15)
+
+
+def test_gmsh_two_component_data(tmp_path):
+    # data fields with other component counts than 1, 3, 9 are legal (#1281)
+    mesh = helpers.add_point_data(helpers.tri_mesh, 2)
+    helpers.write_read(
+        tmp_path, meshio.gmsh.write, meshio.gmsh.read, mesh, 1.0e-15
+    )

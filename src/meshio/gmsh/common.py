@@ -6,7 +6,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from .._common import warn
-from .._exceptions import ReadError, WriteError
+from .._exceptions import ReadError
 
 c_int = np.dtype("int32")
 c_double = np.dtype("float64")
@@ -251,7 +251,11 @@ def _write_data(fh, tag, name, data, binary):
     # number of components
     num_components = data.shape[1] if len(data.shape) > 1 else 1
     if num_components not in [1, 3, 9]:
-        raise WriteError("Gmsh only permits 1, 3, or 9 components per data field.")
+        # Gmsh itself accepts other counts; only its GUI cannot plot them (#1281)
+        warn(
+            f"Gmsh GUI cannot plot data fields with {num_components} components; "
+            "writing anyway."
+        )
 
     # Cut off the last dimension in case it's 1. This avoids problems with
     # writing the data.
