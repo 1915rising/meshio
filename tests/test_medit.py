@@ -135,3 +135,58 @@ def test_reference_file(
     assert tags.keys() == ref_tag_counts.keys()
     for key in tags.keys():
         assert tags[key] == ref_tag_counts[key]
+
+
+def test_bamg_keywords(tmp_path):
+    # BAMG writes extra keywords that meshio does not use (#1311)
+    content = """MeshVersionFormatted 1
+Dimension 2
+Vertices
+4
+0.0 0.0 0
+1.0 0.0 0
+1.0 1.0 0
+0.0 1.0 0
+Edges
+2
+1 2 1
+2 3 1
+Triangles
+2
+1 2 3 1
+1 3 4 1
+SubDomainFromMesh
+1
+3 1 1 1
+SubDomainFromGeom
+1
+2 1 1 1
+VertexOnGeometricVertex
+1
+1 1
+VertexOnGeometricEdge
+0
+EdgeOnGeometricEdge
+1
+1 1
+MeshSupportOfVertices
+"support.mesh"
+IdentityOfMeshSupport
+";1, Date: 22/04/06"
+VertexOnSupportVertex
+2
+1 1
+2 24
+VertexOnSupportEdge
+1
+1 1 0.5
+VertexOnSupportTriangle
+1
+1 1 0.25 0.75
+End
+"""
+    path = tmp_path / "bamg.mesh"
+    path.write_text(content)
+    mesh = meshio.read(path)
+    assert mesh.points.shape == (4, 2)
+    assert [c.type for c in mesh.cells] == ["line", "triangle"]

@@ -251,12 +251,23 @@ def read_ascii_buffer(f):
             np.fromfile(
                 f, count=num_normal_at_vertices * 2, dtype=int, sep=" "
             ).reshape(num_normal_at_vertices, 2)
-        elif items[0] == "SubDomainFromMesh":
+        elif items[0] in ["SubDomainFromMesh", "SubDomainFromGeom"]:
             # those are just discarded
             num_sub_domain_from_mesh = int(f.readline())
             np.fromfile(
                 f, count=num_sub_domain_from_mesh * 4, dtype=int, sep=" "
             ).reshape(num_sub_domain_from_mesh, 4)
+        elif items[0] == "VertexOnSupportVertex":
+            # those are just discarded
+            num_vertex_on_support_vertex = int(f.readline())
+            np.fromfile(
+                f, count=num_vertex_on_support_vertex * 2, dtype=int, sep=" "
+            ).reshape(num_vertex_on_support_vertex, 2)
+        elif items[0] in ["VertexOnSupportEdge", "VertexOnSupportTriangle"]:
+            # those are just discarded; entries mix ints and floats, skip per line
+            num_to_pass = int(f.readline())
+            for _ in range(num_to_pass):
+                f.readline()
         elif items[0] == "VertexOnGeometricVertex":
             # those are just discarded
             num_vertex_on_geometric_vertex = int(f.readline())
@@ -275,7 +286,12 @@ def read_ascii_buffer(f):
             np.fromfile(
                 f, count=num_edge_on_geometric_edge * 2, dtype=int, sep=" "
             ).reshape(num_edge_on_geometric_edge, 2)
-        elif items[0] == "Identifier" or items[0] == "Geometry":
+        elif items[0] in [
+            "Identifier",
+            "Geometry",
+            "MeshSupportOfVertices",
+            "IdentityOfMeshSupport",
+        ]:
             f.readline()
         elif items[0] in [
             "RequiredVertices",
