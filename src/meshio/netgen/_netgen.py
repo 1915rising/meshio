@@ -311,6 +311,9 @@ def read_buffer(f):
                 )
 
         elif line in [
+            # Netgen writes facedescriptors in every .vol file (#1369);
+            # the data is not used here, so skip the block like the others
+            "facedescriptors",
             "face_colours",
             "singular_edge_left",
             "singular_edge_right",

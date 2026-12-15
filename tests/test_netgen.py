@@ -88,6 +88,46 @@ expected_field_data = {
 }
 
 
+def test_facedescriptors(tmp_path):
+    # #1369: Netgen writes a facedescriptors block in every .vol file
+    vol = """mesh3d
+
+dimension
+3
+
+geomtype
+11
+
+facedescriptors
+2
+1 1 0 0 1
+2 1 0 0 2
+
+surfaceelements
+1
+1 1 1 0 3 1 2 3
+
+volumeelements
+1
+1 4 1 2 3 4
+
+points
+4
+0.0 0.0 0.0
+1.0 0.0 0.0
+0.0 1.0 0.0
+0.0 0.0 1.0
+
+endmesh
+"""
+    p = tmp_path / "mesh.vol"
+    p.write_text(vol)
+    mesh = meshio.read(p)
+    assert len(mesh.points) == 4
+    assert mesh.cells_dict["triangle"].tolist() == [[0, 1, 2]]
+    assert mesh.cells_dict["tetra"].tolist() == [[0, 2, 1, 3]]
+
+
 @pytest.mark.parametrize("netgen_mesh", [PERIODIC_1D, PERIODIC_2D, PERIODIC_3D])
 def test_advanced(netgen_mesh, tmp_path):
     mesh = meshio.read(str(netgen_mesh_directory / netgen_mesh))
