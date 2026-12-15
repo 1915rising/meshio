@@ -374,6 +374,25 @@ class Mesh:
 
         tags = np.unique(np.concatenate(data))
 
+        # Names for the tags may be stored in field_data, which maps a name
+        # to the tag (and, e.g. for gmsh physical groups, the dimension);
+        # see #736.
+        tag_to_name = {}
+        for name, value in self.field_data.items():
+            value = np.asarray(value)
+            if (
+                value.size > 0
+                and value.dtype.kind in "iuf"
+                and value.flat[0] == int(value.flat[0])
+            ):
+                tag_to_name[int(value.flat[0])] = name
+        if all(int(tag) in tag_to_name for tag in tags):
+            names = [tag_to_name[int(tag)] for tag in tags]
+            for name, tag in zip(names, tags):
+                self.cell_sets[name] = [np.where(d == tag)[0] for d in data]
+            del self.cell_data[key]
+            return
+
         # try and get the names by splitting the key along "-" (this is how
         # sets_to_int_data() forms the key)
         names = key.split("-")

@@ -81,6 +81,32 @@ def test_int_data_to_sets():
     assert_equal(mesh.cell_sets, {"grain0": [[0]], "grain1": [[1]]})
 
 
+def test_cell_data_to_sets_field_data_names():
+    # Names for the tags are taken from field_data if available; see #736.
+    mesh = meshio.Mesh(
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]],
+        [("line", [[0, 1], [1, 2]]), ("triangle", [[0, 1, 2], [0, 2, 3]])],
+        cell_data={"gmsh:physical": [np.array([3, 3]), np.array([1, 2])]},
+        field_data={
+            "convection": np.array([3, 1]),
+            "wire": np.array([1, 2]),
+            "insulation": np.array([2, 2]),
+        },
+    )
+
+    mesh.cell_data_to_sets("gmsh:physical")
+
+    assert mesh.cell_data == {}
+    assert_equal(
+        mesh.cell_sets,
+        {
+            "convection": [[0, 1], []],
+            "wire": [[], [0]],
+            "insulation": [[], [1]],
+        },
+    )
+
+
 def test_gh_1165():
     mesh = meshio.Mesh(
         [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]],
