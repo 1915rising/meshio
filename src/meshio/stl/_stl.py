@@ -117,7 +117,9 @@ def _read_ascii(f):
     # )
     data = iter_loadtxt(
         f,
-        comments=("solid", "outer loop", "endloop", "endfacet", "endsolid"),
+        # Some exporters (e.g. BETA CAE ANSA) add "color" lines to ASCII STL
+        # files; skip them like the other non-data lines. See #1355.
+        comments=("solid", "outer loop", "endloop", "endfacet", "endsolid", "color"),
         # usecols=(1, 2, 3),
     )
 
