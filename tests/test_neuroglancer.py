@@ -23,6 +23,15 @@ def test_neuroglancer(mesh, tmp_path):
     helpers.write_read(tmp_path, writer, meshio.neuroglancer.read, mesh, 1.0e-8)
 
 
+def test_skipped_cell_type_warning(tmp_path, capsys):
+    mesh = meshio.Mesh(
+        np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]]),
+        [("triangle", np.array([[0, 1, 2]])), ("quad", np.array([[0, 1, 2, 3]]))],
+    )
+    meshio.neuroglancer.write(tmp_path / "out", mesh)
+    assert "Skipping quad." in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("filename, ref_sum, ref_num_cells", [("simple1", 20, 4)])
 def test_reference_file(filename, ref_sum, ref_num_cells):
     this_dir = pathlib.Path(__file__).resolve().parent

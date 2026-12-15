@@ -78,7 +78,8 @@ def write(filename, mesh):
 def write_buffer(f, mesh):
     skip = [c for c in mesh.cells if c.type != "triangle"]
     if skip:
-        warn('WTK only supports triangle cells. Skipping {", ".join(skip)}.')
+        string = ", ".join(item.type for item in skip)
+        warn(f"WTK only supports triangle cells. Skipping {string}.")
 
     triangles = mesh.get_cells_type("triangle")
 

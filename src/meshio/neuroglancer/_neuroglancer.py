@@ -29,7 +29,8 @@ def write_buffer(f, mesh):
     vertices = np.asarray(mesh.points, "<f")
     skip = [c for c in mesh.cells if c.type != "triangle"]
     if skip:
-        warn('Neuroglancer only supports triangle cells. Skipping {", ".join(skip)}.')
+        string = ", ".join(item.type for item in skip)
+        warn(f"Neuroglancer only supports triangle cells. Skipping {string}.")
 
     f.write(struct.pack("<I", vertices.shape[0]))
     f.write(vertices.tobytes(order="C"))

@@ -21,6 +21,15 @@ def test_wkt(mesh, tmp_path):
     helpers.write_read(tmp_path, meshio.wkt.write, meshio.wkt.read, mesh, 1.0e-12)
 
 
+def test_skipped_cell_type_warning(tmp_path, capsys):
+    mesh = meshio.Mesh(
+        np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]]),
+        [("triangle", np.array([[0, 1, 2]])), ("quad", np.array([[0, 1, 2, 3]]))],
+    )
+    meshio.wkt.write(tmp_path / "out.wkt", mesh)
+    assert "Skipping quad." in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     "filename, ref_sum, ref_num_cells",
     [("simple.wkt", 4, 2), ("whitespaced.wkt", 3.2, 2)],
