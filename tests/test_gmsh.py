@@ -179,3 +179,49 @@ def test_reference_file_with_entities(
     assert num_cells == ref_num_cells_in_cell_sets
 
     helpers.write_read(tmp_path, writer, meshio.gmsh.read, mesh, 1.0e-15)
+
+
+def test_gmsh_dotless_version_4_with_40_layout(tmp_path):
+    # Gmsh can write the version as plain "4" for a file that follows the
+    # 4.0 layout (point entities carry a 6-component bounding box). Such a
+    # file must still be read correctly. Example from #797.
+    content = """$MeshFormat
+4 0 8
+$EndMeshFormat
+$PhysicalNames
+1
+2 1 "domain"
+$EndPhysicalNames
+$Entities
+3 3 1 0
+1 0 0 0 0 0 0 0
+2 1 0 0 1 0 0 0
+3 0 1 0 0 1 0 0
+4 0 0 0 1 0 0 0 2 1 -2
+5 0 0 0 1 1 0 0 2 2 -3
+6 0 0 0 0 1 0 0 2 3 -1
+8 0 0 0 1 1 0 1 1 3 4 5 6
+$EndEntities
+$Nodes
+4 3
+1 0 0 1
+1 0 0 0
+2 0 0 1
+2 1 0 0
+3 0 0 1
+3 0 1 0
+8 2 0 0
+$EndNodes
+$Elements
+1 1
+8 2 2 1
+1 1 2 3
+$EndElements
+"""
+    filename = tmp_path / "test.msh"
+    filename.write_text(content)
+    mesh = meshio.gmsh.read(filename)
+    assert np.allclose(mesh.points, [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    assert len(mesh.cells) == 1
+    assert mesh.cells[0].type == "triangle"
+    assert np.array_equal(mesh.cells[0].data, [[0, 1, 2]])

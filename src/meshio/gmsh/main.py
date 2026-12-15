@@ -45,6 +45,23 @@ def read_buffer(f):
                     sorted(_readers.keys()), fmt_version
                 )
             )
+
+    if fmt_version == "4":
+        # Gmsh sometimes writes the version as plain "4" for files that
+        # actually follow the 4.0 layout (see #797), so the version string
+        # alone cannot pick the reader. Try the 4.1 reader first and, if
+        # that fails, rewind and try the 4.0 reader.
+        try:
+            pos = f.tell()
+        except (AttributeError, OSError):
+            pos = None
+        if pos is not None:
+            try:
+                return reader.read_buffer(f, is_ascii, data_size)
+            except Exception:  # noqa: BLE001
+                f.seek(pos)
+                return _gmsh40.read_buffer(f, is_ascii, data_size)
+
     return reader.read_buffer(f, is_ascii, data_size)
 
 
