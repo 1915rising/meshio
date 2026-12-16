@@ -54,6 +54,31 @@ def test_reference_file(filename):
     } == ref_num_cells
 
 
+def test_shell_element_theta_mcid_zoffs():
+    # CQUAD4 with a float THETA (from the issue) and CTRIA3 with float
+    # THETA, integer MCID and float ZOFFS after the node ids
+    def card(*fields):
+        return "".join(f"{field:<8}" for field in fields) + "\n"
+
+    filename = io.StringIO(
+        "BEGIN BULK\n"
+        + card("GRID", 1, "", "0.0", "0.0", "0.0")
+        + card("GRID", 2, "", "1.0", "0.0", "0.0")
+        + card("GRID", 3, "", "1.0", "1.0", "0.0")
+        + card("GRID", 4, "", "0.0", "1.0", "0.0")
+        + card("CQUAD4", 1, 1, 1, 2, 3, 4, "0.1")
+        + card("CTRIA3", 2, 1, 1, 2, 3, "45.0", 1, "0.5")
+        + "ENDDATA\n"
+    )
+
+    mesh = meshio.read(filename, "nastran")
+
+    assert len(mesh.points) == 4
+    cells = {cell_block.type: cell_block.data.tolist() for cell_block in mesh.cells}
+    assert cells["quad"] == [[0, 1, 2, 3]]
+    assert cells["triangle"] == [[0, 1, 2]]
+
+
 def test_long_format():
     filename = io.StringIO(
         "BEGIN BULK\n"

@@ -239,6 +239,29 @@ def read_buffer(f):
                 # where the last three floats specify the orientation vector.
                 # This information is removed.
                 cell = chunks[3:5]
+            elif keyword in [
+                "CTRIA3",
+                "CTRIA6",
+                "CTRIAX6",
+                "CTRAX6",
+                "CTRIAR",
+                "CQUAD4",
+                "CQUAD8",
+                "CQUAD9",
+                "CQUADR",
+                "CSHEAR",
+            ]:
+                # Shell elements carry THETA, MCID and ZOFFS fields after
+                # the node ids, e.g.
+                # ```
+                # CQUAD4         1       1       1       2       3       4            0.1
+                # ```
+                # where the last chunk is the float material orientation
+                # angle THETA. MCID can be an integer, so the trailing
+                # fields cannot be recognised by their format alone.
+                # This information is removed, keeping only the node ids.
+                num_nodes = num_nodes_per_cell[nastran_to_meshio_type[keyword]]
+                cell = chunks[3 : 3 + num_nodes]
             else:
                 cell = chunks[3:]
 
