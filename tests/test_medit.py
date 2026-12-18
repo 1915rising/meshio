@@ -26,6 +26,33 @@ def test_io(mesh, tmp_path):
     helpers.write_read(tmp_path, meshio.medit.write, meshio.medit.read, mesh, 1.0e-15)
 
 
+def test_wedge_with_multicolumn_point_data(tmp_path):
+    # Regression test for #1508: a mesh read from gmsh carries the
+    # two-column integer point data gmsh:dim_tags. It must not be picked
+    # as the medit label array when writing a wedge mesh.
+    mesh = meshio.Mesh(
+        points=np.array(
+            [
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, 1.0],
+                [1.0, 0.0, 1.0],
+                [0.0, 1.0, 1.0],
+            ]
+        ),
+        cells=[("wedge", np.array([[0, 1, 2, 3, 4, 5]]))],
+        point_data={"gmsh:dim_tags": np.zeros((6, 2), dtype=int)},
+    )
+    for filename in ["test.mesh", "test.meshb"]:
+        path = tmp_path / filename
+        meshio.medit.write(path, mesh)
+        out = meshio.medit.read(path)
+        assert np.allclose(out.points, mesh.points)
+        assert out.cells[0].type == "wedge"
+        assert np.array_equal(out.cells[0].data, mesh.cells[0].data)
+
+
 def test_generic_io(tmp_path):
     helpers.generic_io(tmp_path / "test.mesh")
     # With additional, insignificant suffix:

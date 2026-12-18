@@ -107,7 +107,12 @@ def _pick_first_int_data(data):
     candidate_keys = []
     for key in keys:
         # works for point_data and cell_data
-        if data[key][0].dtype.kind in ["i", "u"]:  # int or uint
+        # Only one-dimensional data can serve as labels, one value per
+        # point/cell. Multi-column data (e.g. gmsh:dim_tags) does not qualify.
+        arrays = data[key] if isinstance(data[key], list) else [data[key]]
+        if len(arrays) > 0 and all(
+            arr.ndim == 1 and arr.dtype.kind in ["i", "u"] for arr in arrays
+        ):
             candidate_keys.append(key)
 
     if len(candidate_keys) > 0:
