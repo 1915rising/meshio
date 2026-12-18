@@ -47,6 +47,7 @@ exodus_to_meshio_type = {
     #
     # volumes
     "HEX": "hexahedron",
+    "HEXA": "hexahedron",
     "HEXAHEDRON": "hexahedron",
     "HEX8": "hexahedron",
     "HEX9": "hexahedron9",
