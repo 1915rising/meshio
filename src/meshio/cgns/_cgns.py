@@ -6,7 +6,7 @@ TODO link to specification?
 
 import numpy as np
 
-from .._exceptions import ReadError
+from .._exceptions import ReadError, WriteError
 from .._helpers import register_format
 from .._mesh import Mesh
 
@@ -28,8 +28,11 @@ def read(filename):
     points = np.column_stack([x, y, z])
 
     # f["Base"]["Zone1"]["GridElements"]["ElementRange"][" data"])
-    idx_min, idx_max = f["Base"]["Zone1"]["GridElements"]["ElementRange"][" data"]
-    data = f["Base"]["Zone1"]["GridElements"]["ElementConnectivity"][" data"]
+    try:
+        idx_min, idx_max = f["Base"]["Zone1"]["GridElements"]["ElementRange"][" data"]
+        data = f["Base"]["Zone1"]["GridElements"]["ElementConnectivity"][" data"]
+    except KeyError:
+        raise ReadError("GridElements is missing its element data.") from None
     cells = np.array(data).reshape(idx_max, -1) - 1
 
     # TODO how to distinguish cell types?
@@ -42,6 +45,19 @@ def read(filename):
 
 def write(filename, mesh, compression="gzip", compression_opts=4):
     import h5py
+
+    # Only tetrahedra can be written for now (#1012). Refuse other cell
+    # types instead of silently dropping them or writing a file without
+    # any element data.
+    unsupported = sorted({cb.type for cb in mesh.cells if cb.type != "tetra"})
+    if unsupported:
+        raise WriteError(
+            "CGNS writer only supports tetra cells, got "
+            + ", ".join(unsupported)
+            + "."
+        )
+    if not mesh.cells:
+        raise WriteError("CGNS writer needs at least one tetra cell block.")
 
     f = h5py.File(filename, "w")
 
@@ -78,24 +94,21 @@ def write(filename, mesh, compression="gzip", compression_opts=4):
     # write cells
     # TODO write cells other than tetra
     elems = zone1.create_group("GridElements")
+    tetra = np.concatenate([cb.data for cb in mesh.cells])
     rnge = elems.create_group("ElementRange")
-    for cell_block in mesh.cells:
-        if cell_block.type == "tetra":
-            rnge.create_dataset(
-                " data",
-                data=[1, cell_block.data.shape[0]],
-                compression=compression,
-                compression_opts=compression_opts,
-            )
+    rnge.create_dataset(
+        " data",
+        data=[1, tetra.shape[0]],
+        compression=compression,
+        compression_opts=compression_opts,
+    )
     conn = elems.create_group("ElementConnectivity")
-    for cell_block in mesh.cells:
-        if cell_block.type == "tetra":
-            conn.create_dataset(
-                " data",
-                data=cell_block.data.reshape(-1) + 1,
-                compression=compression,
-                compression_opts=compression_opts,
-            )
+    conn.create_dataset(
+        " data",
+        data=tetra.reshape(-1) + 1,
+        compression=compression,
+        compression_opts=compression_opts,
+    )
 
 
 register_format("cgns", [".cgns"], read, {"cgns": write})
