@@ -179,3 +179,90 @@ def test_reference_file_with_entities(
     assert num_cells == ref_num_cells_in_cell_sets
 
     helpers.write_read(tmp_path, writer, meshio.gmsh.read, mesh, 1.0e-15)
+
+
+def _msh42_square(binary):
+    # MSH 4.2 square as written by Gmsh 5 (#1615): in $Entities, every curve,
+    # surface and volume has a list of embedded entities after its bounding
+    # entities. The surface here embeds point 1.
+    points = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)]
+    curves = [
+        (5, (0, 0, 0, 1, 0, 0), (1, -2)),
+        (6, (1, 0, 0, 1, 1, 0), (2, -3)),
+        (7, (1, 1, 0, 0, 1, 0), (3, -4)),
+        (8, (0, 1, 0, 0, 0, 0), (4, -1)),
+    ]
+    surface = (9, (0, 0, 0, 1, 1, 0), (5, 6, 7, 8), ((0, 1),))
+    if not binary:
+        lines = ["$MeshFormat", "4.2 0 8", "$EndMeshFormat", "$Entities", "4 4 1 0"]
+        for i, (x, y, z) in enumerate(points, start=1):
+            lines.append(f"{i} {x:g} {y:g} {z:g} 0")
+        for tag, bb, bnd in curves:
+            lines.append(
+                f"{tag} {' '.join(f'{v:g}' for v in bb)} 0 {len(bnd)} "
+                + " ".join(str(v) for v in bnd)
+                + " 0"
+            )
+        tag, bb, bnd, emb = surface
+        lines.append(
+            f"{tag} {' '.join(f'{v:g}' for v in bb)} 0 {len(bnd)} "
+            + " ".join(str(v) for v in bnd)
+            + f" {len(emb)} "
+            + " ".join(f"{d} {t}" for d, t in emb)
+        )
+        lines += ["$EndEntities", "$Nodes", "1 4 1 4", "2 9 0 4", "1", "2", "3", "4"]
+        lines += [f"{x:g} {y:g} {z:g}" for x, y, z in points]
+        lines += ["$EndNodes", "$Elements", "1 2 1 2", "2 9 2 2"]
+        lines += ["1 1 2 3", "2 1 3 4", "$EndElements"]
+        return ("\n".join(lines) + "\n").encode()
+
+    import struct
+
+    out = [b"$MeshFormat\n4.2 1 8\n", struct.pack("i", 1), b"\n$EndMeshFormat\n"]
+    out.append(b"$Entities\n")
+    out.append(np.array([4, 4, 1, 0], dtype="u8").tobytes())
+    for i, p in enumerate(points, start=1):
+        out.append(np.array([i], dtype="i4").tobytes())
+        out.append(np.array(p, dtype="f8").tobytes())
+        out.append(np.array([0], dtype="u8").tobytes())
+    entities = [(t, bb, b, ()) for t, bb, b in curves] + [surface]
+    for tag, bb, bnd, emb in entities:
+        out.append(np.array([tag], dtype="i4").tobytes())
+        out.append(np.array(bb, dtype="f8").tobytes())
+        out.append(np.array([0], dtype="u8").tobytes())
+        out.append(np.array([len(bnd)], dtype="u8").tobytes())
+        out.append(np.array(bnd, dtype="i4").tobytes())
+        out.append(np.array([len(emb)], dtype="u8").tobytes())
+        for d, t in emb:
+            out.append(np.array([d, t], dtype="i4").tobytes())
+    out.append(b"\n$EndEntities\n")
+    out.append(b"$Nodes\n")
+    out.append(np.array([1, 4, 1, 4], dtype="u8").tobytes())
+    out.append(np.array([2, 9, 0], dtype="i4").tobytes())
+    out.append(np.array([4], dtype="u8").tobytes())
+    out.append(np.array([1, 2, 3, 4], dtype="u8").tobytes())
+    out.append(np.array(points, dtype="f8").tobytes())
+    out.append(b"\n$EndNodes\n")
+    out.append(b"$Elements\n")
+    out.append(np.array([1, 2, 1, 2], dtype="u8").tobytes())
+    out.append(np.array([2, 9, 2], dtype="i4").tobytes())
+    out.append(np.array([2], dtype="u8").tobytes())
+    out.append(np.array([[1, 1, 2, 3], [2, 1, 3, 4]], dtype="u8").tobytes())
+    out.append(b"\n$EndElements\n")
+    return b"".join(out)
+
+
+@pytest.mark.parametrize("binary", [False, True])
+def test_gmsh42_entities(binary, tmp_path):
+    path = tmp_path / "square-4.2.msh"
+    path.write_bytes(_msh42_square(binary))
+    mesh = meshio.read(path)
+    assert mesh.points.tolist() == [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [0.0, 1.0, 0.0],
+    ]
+    assert [(c.type, c.data.tolist()) for c in mesh.cells] == [
+        ("triangle", [[0, 1, 2], [0, 2, 3]])
+    ]

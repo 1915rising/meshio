@@ -32,9 +32,14 @@ def _size_type(data_size):
     return np.dtype(f"u{data_size}")
 
 
-def read_buffer(f, is_ascii: bool, data_size):
+def read_buffer(f, is_ascii: bool, data_size, fmt_version="4.1"):
     # The format is specified at
     # <http://gmsh.info/doc/texinfo/gmsh.html#MSH-file-format>.
+    # MSH 4.2 entities carry an extra list of embedded entities (#1615).
+    try:
+        has_embedded = tuple(int(v) for v in fmt_version.split(".")) >= (4, 2)
+    except ValueError:
+        has_embedded = False
 
     # Initialize the optional data fields
     points = []
@@ -63,7 +68,9 @@ def read_buffer(f, is_ascii: bool, data_size):
         elif environ == "Entities":
             # Read physical tags and information on bounding entities.
             # The information is passed to the processing of elements.
-            physical_tags, bounding_entities = _read_entities(f, is_ascii, data_size)
+            physical_tags, bounding_entities = _read_entities(
+                f, is_ascii, data_size, has_embedded
+            )
         elif environ == "Nodes":
             points, point_tags, point_entities = _read_nodes(f, is_ascii, data_size)
         elif environ == "Elements":
@@ -112,7 +119,7 @@ def read_buffer(f, is_ascii: bool, data_size):
     )
 
 
-def _read_entities(f, is_ascii: bool, data_size):
+def _read_entities(f, is_ascii: bool, data_size, has_embedded=False):
     # Read the entity section. Return physical tags of the entities, and (for
     # entities of dimension > 0) the bounding entities (so points that form
     # the boundary of a line etc).
@@ -136,6 +143,11 @@ def _read_entities(f, is_ascii: bool, data_size):
                 num_BREP_ = fromfile(f, c_size_t, 1)[0]
                 # Store bounding entities
                 bounding_entities[d][tag] = fromfile(f, c_int, num_BREP_)
+                if has_embedded:
+                    # MSH 4.2: embedded entities follow, as (dim, tag) pairs.
+                    # Discard them like the bounding box above.
+                    (num_embedded,) = fromfile(f, c_size_t, 1)
+                    fromfile(f, c_int, 2 * num_embedded)
 
     _fast_forward_to_end_block(f, "Entities")
     return physical_tags, bounding_entities
