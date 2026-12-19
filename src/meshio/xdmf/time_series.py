@@ -38,12 +38,10 @@ class TimeSeriesReader:
         if version.split(".")[0] != "3":
             raise ReadError(f"Unknown XDMF version {version}.")
 
-        domains = list(root)
+        domains = [child for child in root if child.tag == "Domain"]
         if len(domains) != 1:
             raise ReadError()
         self.domain = domains[0]
-        if self.domain.tag != "Domain":
-            raise ReadError()
 
         grids = list(self.domain)
 
@@ -70,6 +68,12 @@ class TimeSeriesReader:
         for g in grids:
             if g.get("GridType") == "Uniform":
                 self.mesh_grid = g
+        # the mesh grid can also sit outside the domain, see #1399
+        if self.mesh_grid is None:
+            for g in root:
+                if g.get("GridType") == "Uniform":
+                    self.mesh_grid = g
+                    break
         # if not found, take the first uniform grid in the collection grid
         if self.mesh_grid is None:
             for g in self.collection:
@@ -284,8 +288,10 @@ class TimeSeriesWriter:
         #     <DataItem Dimensions="8457 2" Format="HDF">maxwell.h5:/Mesh/0/mesh/geometry</DataItem>
         #   </Geometry>
         # </Grid>
+        # Put the mesh grid outside the domain, see #1399. Inside the domain,
+        # tools like ParaView show it as an extra (undeformed) mesh.
         grid = ET.SubElement(
-            self.domain, "Grid", Name=self.mesh_name, GridType="Uniform"
+            self.xdmf_file, "Grid", Name=self.mesh_name, GridType="Uniform"
         )
         self.points(grid, np.asarray(points))
         self.cells(cells, grid)

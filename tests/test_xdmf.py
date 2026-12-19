@@ -91,6 +91,30 @@ def test_time_series():
                 assert np.all(np.abs(value - point_data[k][key]) < 1.0e-12)
 
 
+def test_time_series_mesh_grid_outside_domain():
+    # #1399: the static mesh grid must not sit inside the domain, or tools
+    # like ParaView show it as an extra undeformed mesh.
+    from xml.etree import ElementTree as ET
+
+    filename = "out1399.xdmf"
+    with meshio.xdmf.TimeSeriesWriter(filename) as writer:
+        writer.write_points_cells(helpers.tri_mesh_2d.points, helpers.tri_mesh_2d.cells)
+        writer.write_data(0.0, point_data={"phi": np.full(4, 0.0)})
+
+    root = ET.parse(filename).getroot()
+    domain = root.find("Domain")
+    assert domain is not None
+    assert all(g.get("Name") != "mesh" for g in domain.iter("Grid"))
+    mesh_grid = root.find("Grid")
+    assert mesh_grid is not None and mesh_grid.get("Name") == "mesh"
+
+    with meshio.xdmf.TimeSeriesReader(filename) as reader:
+        points, cells = reader.read_points_cells()
+        assert points.shape == helpers.tri_mesh_2d.points.shape
+        t, pd, cd = reader.read_data(0)
+        assert t == 0.0 and "phi" in pd
+
+
 # def test_information_xdmf():
 #     mesh_out = meshio.Mesh(
 #         np.array(
