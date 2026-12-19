@@ -30,7 +30,7 @@ c_ulong = np.dtype("L")
 c_double = np.dtype("d")
 
 
-def read_buffer(f, is_ascii: bool, data_size) -> Mesh:
+def read_buffer(f, is_ascii: bool, data_size, fmt_version=None) -> Mesh:
     # Initialize the optional data fields
     points = []
     field_data = {}

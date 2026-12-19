@@ -179,3 +179,64 @@ def test_reference_file_with_entities(
     assert num_cells == ref_num_cells_in_cell_sets
 
     helpers.write_read(tmp_path, writer, meshio.gmsh.read, mesh, 1.0e-15)
+
+
+def test_gmsh42_entities(tmp_path):
+    # 4.2 adds an embedded-entity list ((dim, tag) pairs) after the bounding
+    # entities of each curve, surface and volume in $Entities (#1615).
+    rest = """$Nodes
+1 4 1 4
+2 1 0 4
+1
+2
+3
+4
+0 0 0
+1 0 0
+1 1 0
+0 1 0
+$EndNodes
+$Elements
+1 2 1 2
+2 1 2 2
+1 1 2 3
+2 1 3 4
+$EndElements
+"""
+    entities = {
+        "4.1": [
+            "1 0 0 0 1 0 0 0 2 1 2",
+            "1 0 0 0 1 1 0 0 4 1 2 3 4",
+        ],
+        "4.2": [
+            "1 0 0 0 1 0 0 0 2 1 2 0",
+            "1 0 0 0 1 1 0 0 4 1 2 3 4 1 0 1",
+        ],
+    }
+    meshes = {}
+    for version, tail in entities.items():
+        content = "\n".join(
+            [
+                "$MeshFormat",
+                f"{version} 0 8",
+                "$EndMeshFormat",
+                "$Entities",
+                "4 1 1 0",
+                "1 0 0 0 0",
+                "2 1 0 0 0",
+                "3 1 1 0 0",
+                "4 0 1 0 0",
+                *tail,
+                "$EndEntities",
+                rest,
+            ]
+        )
+        filepath = tmp_path / f"square-{version}.msh"
+        filepath.write_text(content)
+        meshes[version] = meshio.read(filepath)
+
+    mesh = meshes["4.2"]
+    assert mesh.points.shape == (4, 3)
+    assert mesh.cells[0].type == "triangle"
+    assert mesh.cells[0].data.tolist() == [[0, 1, 2], [0, 2, 3]]
+    assert (mesh.points == meshes["4.1"].points).all()

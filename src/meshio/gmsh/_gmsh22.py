@@ -27,7 +27,7 @@ c_int = np.dtype("i")
 c_double = np.dtype("d")
 
 
-def read_buffer(f, is_ascii, data_size):
+def read_buffer(f, is_ascii, data_size, fmt_version=None):
     # The format is specified at
     # <http://gmsh.info//doc/texinfo/gmsh.html#MSH-ASCII-file-format>.
 

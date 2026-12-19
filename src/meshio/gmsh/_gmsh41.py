@@ -1,5 +1,5 @@
 """
-I/O for Gmsh's msh format (version 4.1, as used by Gmsh 4.2.2+), cf.
+I/O for Gmsh's msh format (versions 4.1 and 4.2), cf.
 <http://gmsh.info/doc/texinfo/gmsh.html#MSH-file-format>.
 """
 
@@ -32,9 +32,12 @@ def _size_type(data_size):
     return np.dtype(f"u{data_size}")
 
 
-def read_buffer(f, is_ascii: bool, data_size):
+def read_buffer(f, is_ascii: bool, data_size, fmt_version="4.1"):
     # The format is specified at
     # <http://gmsh.info/doc/texinfo/gmsh.html#MSH-file-format>.
+    # Version 4.2 adds embedded-entity lists to $Entities (see #1615).
+    version = tuple(int(x) for x in fmt_version.split(".") if x.isdigit())
+    has_embedded = version >= (4, 2)
 
     # Initialize the optional data fields
     points = []
@@ -63,7 +66,9 @@ def read_buffer(f, is_ascii: bool, data_size):
         elif environ == "Entities":
             # Read physical tags and information on bounding entities.
             # The information is passed to the processing of elements.
-            physical_tags, bounding_entities = _read_entities(f, is_ascii, data_size)
+            physical_tags, bounding_entities = _read_entities(
+                f, is_ascii, data_size, has_embedded
+            )
         elif environ == "Nodes":
             points, point_tags, point_entities = _read_nodes(f, is_ascii, data_size)
         elif environ == "Elements":
@@ -112,7 +117,7 @@ def read_buffer(f, is_ascii: bool, data_size):
     )
 
 
-def _read_entities(f, is_ascii: bool, data_size):
+def _read_entities(f, is_ascii: bool, data_size, has_embedded: bool = False):
     # Read the entity section. Return physical tags of the entities, and (for
     # entities of dimension > 0) the bounding entities (so points that form
     # the boundary of a line etc).
@@ -136,6 +141,11 @@ def _read_entities(f, is_ascii: bool, data_size):
                 num_BREP_ = fromfile(f, c_size_t, 1)[0]
                 # Store bounding entities
                 bounding_entities[d][tag] = fromfile(f, c_int, num_BREP_)
+                if has_embedded:
+                    # 4.2: embedded entities follow, as (dim, tag) pairs.
+                    # Discarded, like the bounding boxes above.
+                    num_embedded = fromfile(f, c_size_t, 1)[0]
+                    fromfile(f, c_int, 2 * num_embedded)
 
     _fast_forward_to_end_block(f, "Entities")
     return physical_tags, bounding_entities
