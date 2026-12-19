@@ -229,12 +229,17 @@ def write(filename, mesh, add_global_ids=True, compression="gzip", compression_o
         "triangle": {"name": "Tri3", "type": 2},
         "tetra": {"name": "Tet4", "type": 5},
     }
+    # H5M groups elements by type, so merge blocks of the same type (#1246).
+    merged = {}
     for cell_block in mesh.cells:
-        key = cell_block.type
-        data = cell_block.data
-        if key not in meshio_to_h5m_type:
-            warn("Unsupported H5M element type '%s'. Skipping.", key)
+        if cell_block.type not in meshio_to_h5m_type:
+            warn("Unsupported H5M element type '%s'. Skipping.", cell_block.type)
             continue
+        merged.setdefault(cell_block.type, []).append(cell_block.data)
+
+    elem_group = None
+    for key, blocks in merged.items():
+        data = blocks[0] if len(blocks) == 1 else np.concatenate(blocks)
         this_type = meshio_to_h5m_type[key]
         elem_group = elements.create_group(this_type["name"])
         elem_group.attrs.create("element_type", this_type["type"], dtype=elem_dt)
