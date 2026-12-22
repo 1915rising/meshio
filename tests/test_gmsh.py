@@ -113,6 +113,108 @@ def test_gmsh41(mesh, binary, tmp_path):
     helpers.write_read(tmp_path, writer, meshio.gmsh.read, mesh, 1.0e-15)
 
 
+@pytest.mark.parametrize("binary", [False, True])
+def test_gmsh42_entities(tmp_path, binary):
+    # MSH 4.2 (Gmsh 5) adds an embedded-entity list after the bounding
+    # entities of every curve, surface and volume in $Entities. Curve 4
+    # below embeds point 2; the other lists are empty.
+    points = np.array(
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]]
+    )
+    filename = tmp_path / "square.msh"
+    if binary:
+        _write_msh42_binary(filename, points)
+    else:
+        filename.write_text(_MSH42_ASCII)
+    mesh = meshio.read(filename)
+    assert np.allclose(mesh.points, points)
+    assert [c.data.tolist() for c in mesh.cells] == [[[0, 1, 2], [0, 2, 3]]]
+
+
+_MSH42_ASCII = """$MeshFormat
+4.2 0 8
+$EndMeshFormat
+$Entities
+4 4 1 0
+1 0 0 0 0
+2 1 0 0 0
+3 1 1 0 0
+4 0 1 0 0
+1 0 0 0 1 0 0 0 2 1 -2 0
+2 1 0 0 1 1 0 0 2 2 -3 0
+3 1 1 0 0 1 0 0 2 3 -4 0
+4 0 1 0 0 0 0 0 2 4 -1 1 0 2
+1 0 0 0 1 1 0 0 4 1 2 3 -4 0
+$EndEntities
+$Nodes
+1 4 1 4
+2 1 0 4
+1
+2
+3
+4
+0 0 0
+1 0 0
+1 1 0
+0 1 0
+$EndNodes
+$Elements
+1 2 1 2
+2 1 2 2
+1 1 2 3
+2 1 3 4
+$EndElements
+"""
+
+
+def _write_msh42_binary(filename, points):
+    import struct
+
+    st, i32, f64 = np.dtype("u8"), np.dtype("i4"), np.dtype("f8")
+    curves = [
+        (1, (0, 0, 0, 1, 0, 0), (1, -2), ()),
+        (2, (1, 0, 0, 1, 1, 0), (2, -3), ()),
+        (3, (1, 1, 0, 0, 1, 0), (3, -4), ()),
+        (4, (0, 1, 0, 0, 0, 0), (4, -1), ((0, 2),)),
+    ]
+    with open(filename, "wb") as fh:
+        fh.write(b"$MeshFormat\n4.2 1 8\n")
+        fh.write(struct.pack("i", 1) + b"\n")
+        fh.write(b"$EndMeshFormat\n$Entities\n")
+        np.array([4, 4, 1, 0], dtype=st).tofile(fh)
+        for tag, xyz in enumerate(points, start=1):
+            np.array([tag], dtype=i32).tofile(fh)
+            np.array(xyz, dtype=f64).tofile(fh)
+            np.array([0], dtype=st).tofile(fh)
+        for tag, bbox, bounds, embedded in curves:
+            np.array([tag], dtype=i32).tofile(fh)
+            np.array(bbox, dtype=f64).tofile(fh)
+            np.array([0], dtype=st).tofile(fh)
+            np.array([len(bounds)], dtype=st).tofile(fh)
+            np.array(bounds, dtype=i32).tofile(fh)
+            np.array([len(embedded)], dtype=st).tofile(fh)
+            for dim_tag in embedded:
+                np.array(dim_tag, dtype=i32).tofile(fh)
+        np.array([1], dtype=i32).tofile(fh)
+        np.array((0, 0, 0, 1, 1, 0), dtype=f64).tofile(fh)
+        np.array([0], dtype=st).tofile(fh)
+        np.array([4], dtype=st).tofile(fh)
+        np.array((1, 2, 3, -4), dtype=i32).tofile(fh)
+        np.array([0], dtype=st).tofile(fh)
+        fh.write(b"\n$EndEntities\n$Nodes\n")
+        np.array([1, 4, 1, 4], dtype=st).tofile(fh)
+        np.array([2, 1, 0], dtype=i32).tofile(fh)
+        np.array([4], dtype=st).tofile(fh)
+        np.array([1, 2, 3, 4], dtype=st).tofile(fh)
+        points.astype(f64).tofile(fh)
+        fh.write(b"\n$EndNodes\n$Elements\n")
+        np.array([1, 2, 1, 2], dtype=st).tofile(fh)
+        np.array([2, 1, 2], dtype=i32).tofile(fh)
+        np.array([2], dtype=st).tofile(fh)
+        np.array([[1, 1, 2, 3], [2, 1, 3, 4]], dtype=st).tofile(fh)
+        fh.write(b"\n$EndElements\n")
+
+
 def test_generic_io(tmp_path):
     helpers.generic_io(tmp_path / "test.msh")
     # With additional, insignificant suffix:

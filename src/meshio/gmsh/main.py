@@ -8,7 +8,14 @@ from .common import _fast_forward_to_end_block
 
 # Some mesh files out there have the version specified as version "2" when it really is
 # "2.2". Same with "4" vs "4.1".
-_readers = {"2": _gmsh22, "2.2": _gmsh22, "4.0": _gmsh40, "4": _gmsh41, "4.1": _gmsh41}
+_readers = {
+    "2": _gmsh22,
+    "2.2": _gmsh22,
+    "4.0": _gmsh40,
+    "4": _gmsh41,
+    "4.1": _gmsh41,
+    "4.2": _gmsh41,
+}
 _writers = {"2.2": _gmsh22, "4.0": _gmsh40, "4.1": _gmsh41}
 
 
@@ -45,6 +52,9 @@ def read_buffer(f):
                     sorted(_readers.keys()), fmt_version
                 )
             )
+    # MSH 4.2 (Gmsh 5) differs from 4.1 in the $Entities section only
+    if fmt_version == "4.2":
+        return _gmsh41.read_buffer(f, is_ascii, data_size, version=(4, 2))
     return reader.read_buffer(f, is_ascii, data_size)
 
 
