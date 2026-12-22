@@ -38,6 +38,25 @@ def test_io(mesh, tmp_path):
     helpers.write_read(tmp_path, meshio.med.write, meshio.med.read, mesh, 1.0e-15)
 
 
+def test_partial_cell_data_field(tmp_path):
+    # A MED field need not be defined on every cell type (e.g. code_aster
+    # results with contact elements). Remove the quad part of the field
+    # from a written file; reading it must fill the missing block with
+    # NaNs instead of failing.
+    mesh = helpers.add_cell_data(helpers.quad_tri_mesh, [("a", (), np.float64)])
+    filename = tmp_path / "test.med"
+    meshio.med.write(filename, mesh)
+    with h5py.File(filename, "a") as f:
+        step = next(iter(f["CHA"]["a"].keys()))
+        del f["CHA"]["a"][step]["MAI.QU4"]
+
+    mesh2 = meshio.med.read(filename)
+    quad_data, tri_data = mesh2.cell_data["a"]
+    assert len(quad_data) == 1
+    assert np.isnan(quad_data).all()
+    assert np.allclose(tri_data, mesh.cell_data["a"][1])
+
+
 def test_generic_io(tmp_path):
     helpers.generic_io(tmp_path / "test.med")
     # With additional, insignificant suffix:

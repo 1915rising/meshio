@@ -82,12 +82,14 @@ def read(filename):
     # CellBlock
     cells = []
     cell_types = []
+    cell_counts = []
     med_cells = mesh["MAI"]
     for med_cell_type, med_cell_type_group in med_cells.items():
         cell_type = med_to_meshio_type[med_cell_type]
         cell_types.append(cell_type)
         nod = med_cell_type_group["NOD"]
         n_cells = nod.attrs["NBR"]
+        cell_counts.append(n_cells)
         cells += [(cell_type, nod[()].reshape(n_cells, -1, order="F") - 1)]
 
         # Cell tags
@@ -109,7 +111,9 @@ def read(filename):
         pass
     else:
         profiles = f["PROFILS"] if "PROFILS" in f else None
-        _read_data(fields, profiles, cell_types, point_data, cell_data, field_data)
+        _read_data(
+            fields, profiles, cell_types, cell_counts, point_data, cell_data, field_data
+        )
 
     # Construct the mesh object
     mesh = Mesh(
@@ -120,7 +124,9 @@ def read(filename):
     return mesh
 
 
-def _read_data(fields, profiles, cell_types, point_data, cell_data, field_data):
+def _read_data(
+    fields, profiles, cell_types, cell_counts, point_data, cell_data, field_data
+):
     for name, data in fields.items():
         if "NOM" in data.attrs:
             if "med:nom" not in field_data:
@@ -152,6 +158,14 @@ def _read_data(fields, profiles, cell_types, point_data, cell_data, field_data):
                     cell_data[name][cell_index] = _read_cell_data(
                         med_data[supp], profiles
                     )
+
+            # A field need not be defined on every cell type (e.g. fields
+            # on contact elements in code_aster results). Fill the missing
+            # blocks with NaNs so the data aligns with the cell blocks.
+            if name in cell_data:
+                for idx, item in enumerate(cell_data[name]):
+                    if item is None:
+                        cell_data[name][idx] = np.full(cell_counts[idx], np.nan)
 
 
 def _read_nodal_data(med_data, profiles):
