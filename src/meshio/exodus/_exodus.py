@@ -20,6 +20,10 @@ from .._mesh import Mesh
 exodus_to_meshio_type = {
     "SPHERE": "vertex",
     # curves
+    "EDGE": "line",
+    "EDGE2": "line",
+    "TRUSS": "line",
+    "TRUSS2": "line",
     "BEAM": "line",
     "BEAM2": "line",
     "BEAM3": "line3",

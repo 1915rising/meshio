@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 import meshio
@@ -29,6 +30,29 @@ test_set = [
 @pytest.mark.parametrize("mesh", test_set)
 def test_io(mesh, tmp_path):
     helpers.write_read(tmp_path, meshio.exodus.write, meshio.exodus.read, mesh, 1.0e-15)
+
+
+def test_truss_block(tmp_path):
+    # 1D blocks written by other tools may carry the elem_type TRUSS (#1436)
+    points = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0],
+        ]
+    )
+    cells = [("tetra", [[0, 1, 2, 3]]), ("line", [[0, 4], [1, 4]])]
+    filename = tmp_path / "test.e"
+    meshio.Mesh(points, cells).write(filename)
+    with netCDF4.Dataset(filename, "a") as nc:
+        for var in nc.variables.values():
+            if hasattr(var, "elem_type") and var.elem_type.upper() == "BAR2":
+                var.elem_type = "TRUSS"
+    mesh = meshio.read(filename)
+    assert [c.type for c in mesh.cells] == ["tetra", "line"]
+    assert mesh.cells[1].data.tolist() == [[0, 4], [1, 4]]
 
 
 def test_generic_io(tmp_path):
