@@ -229,13 +229,20 @@ def write(filename, mesh, add_global_ids=True, compression="gzip", compression_o
         "triangle": {"name": "Tri3", "type": 2},
         "tetra": {"name": "Tet4", "type": 5},
     }
+    # h5m holds one group per element type, so merge blocks that share a
+    # type (e.g. one block per gmsh entity) into a single group. See #1246.
+    blocks_by_type = {}
     for cell_block in mesh.cells:
         key = cell_block.type
-        data = cell_block.data
         if key not in meshio_to_h5m_type:
             warn("Unsupported H5M element type '%s'. Skipping.", key)
             continue
+        blocks_by_type.setdefault(key, []).append(cell_block.data)
+
+    elem_groups = {}
+    for key, blocks in blocks_by_type.items():
         this_type = meshio_to_h5m_type[key]
+        data = blocks[0] if len(blocks) == 1 else np.concatenate(blocks)
         elem_group = elements.create_group(this_type["name"])
         elem_group.attrs.create("element_type", this_type["type"], dtype=elem_dt)
         # h5m node indices are 1-based
@@ -247,18 +254,21 @@ def write(filename, mesh, add_global_ids=True, compression="gzip", compression_o
         )
         conn.attrs.create("start_id", global_id)
         global_id += len(data)
+        elem_groups[key] = elem_group
 
     # add cell data
-    for cell_type, cd in mesh.cell_data.items():
-        if cd:
-            tags = elem_group.create_group("tags")
-            for key, value in cd.items():
-                tags.create_dataset(
-                    key,
-                    data=value,
-                    compression=compression,
-                    compression_opts=compression_opts,
-                )
+    for key, data_by_type in mesh.cell_data_dict.items():
+        for cell_type, value in data_by_type.items():
+            if cell_type not in elem_groups:
+                continue
+            elem_group = elem_groups[cell_type]
+            tags = elem_group.get("tags") or elem_group.create_group("tags")
+            tags.create_dataset(
+                key,
+                data=value,
+                compression=compression,
+                compression_opts=compression_opts,
+            )
 
     # add empty set -- MOAB wants this
     sets = tstt.create_group("sets")
